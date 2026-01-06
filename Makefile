@@ -19,8 +19,9 @@ NEOVIM_FLAGS += CMAKE_INSTALL_PREFIX=$(NEOVIM_INSTALL_PREFIX)
 CARGO_BIN := $(HOME)/.cargo/bin
 
 CARGO_PROGRAMS := $(addprefix $(CARGO_BIN)/,rg delta fd lsd bat stylua fnm wgsl_analyzer)
-PYTHON := $(addprefix $(LOCAL_BIN)/,pip pipx pipenv)
-PIPX := $(addprefix $(LOCAL_BIN)/,jedi-language-server black isort flake8)
+# PYTHON := $(addprefix $(LOCAL_BIN)/,pip)
+# PYTHON := $(addprefix $(LOCAL_BIN)/,pip pipx pipenv)
+# PIPX := $(addprefix $(LOCAL_BIN)/,jedi-language-server black isort flake8)
 
 # At least I don't have to sudo install these programs :-|
 # https://github.com/Schniz/fnm/issues/475
@@ -34,6 +35,8 @@ PROGRAMS := \
     /usr/sbin/unzip \
     /usr/sbin/rust-analyzer \
     /usr/sbin/lldb \
+    /usr/sbin/pipenv \
+    /usr/sbin/pipx \
     $(LOCAL_BIN)/win32yank.exe \
     $(CARGO_BIN)/cargo \
     $(FZF_NATIVE_PATH)/build/libfzf.so \
@@ -49,7 +52,6 @@ all: \
     $(LINKS) \
     $(PROGRAMS) \
     $(CARGO_PROGRAMS) \
-    $(PYTHON) \
     $(PIPX) \
     $(NODE) \
     $(NODE_PROGRAMS) \
@@ -70,10 +72,11 @@ neovimclean:
 	rm -r $(NEOVIM_INSTALL_PREFIX)/share/nvim/runtime
 	rm $(NEOVIM_INSTALL_PREFIX)/.installed_nvim
 
-$(NEOVIM_INSTALL_PREFIX)/.installed_nvim: $(NEOVIM_DIR)/.git/index | $(LOCAL)
+$(NEOVIM_INSTALL_PREFIX)/.installed_nvim: $(NEOVIM_DIR)/.git/index /usr/sbin/pipenv | $(LOCAL)
 	cd $(NEOVIM_DIR) \
-    && $(MAKE) -s $(NEOVIM_FLAGS) nvim \
-    && $(MAKE) -s install
+	&& pipenv install cmake \
+    && pipenv run $(MAKE) -s $(NEOVIM_FLAGS) nvim \
+    && pipenv run $(MAKE) -s install
 	-@cd $(NEOVIM_DIR) && git log "@{1}.." --oneline --no-decorate
 	@touch $@
 
@@ -101,19 +104,50 @@ $(eval $(call CARGO_template,bat,bat))
 $(eval $(call CARGO_template,stylua,stylua))
 $(eval $(call CARGO_template,fnm,fnm))
 
+define PIP_template =
+$(LOCAL_BIN)/$(1): force | $(LOCAL_BIN)/pip
+	@python -m pip install $(1)
+endef
+
+define PIPX_template =
+$(LOCAL_BIN)/$(1): force | $(LOCAL_BIN)/pipx
+	@pipx install $(1)
+endef
+
+# $(eval $(call PIP_template,pipenv))
+# $(eval $(call PIP_template,pipx))
+# $(eval $(call PIP_template,cmake))
+# $(eval $(call PIPX_template,jedi-language-server))
+# $(eval $(call PIPX_template,black))
+# $(eval $(call PIPX_template,isort))
+# $(eval $(call PIPX_template,flake8))
+
 $(CARGO_BIN)/wgsl_analyzer: force | $(CARGO_BIN)/cargo
 	@cargo install --git https://github.com/wgsl-analyzer/wgsl-analyzer wgsl_analyzer
 
-$(LOCAL_BIN)/pip: | $(LOCAL_BIN)
-	python -m ensurepip
-	python -m pip install --upgrade pip
-	python -m pip install rich requests
+# $(LOCAL_BIN)/pip: | $(LOCAL_BIN)
+# 	python -m ensurepip
+# 	python -m pip install --upgrade pip
+# 	python -m pip install rich requests cmake
 
-$(LOCAL_BIN)/pipx $(LOCAL_BIN)/pipenv: | $(LOCAL_BIN)/pip
-	python -m pip install $(@F)
+/usr/sbin/pip: yay
+	yay -S python-pip
+#	python -m pip install rich requests cmake
 
-$(PIPX): | $(LOCAL_BIN)/pipx
-	pipx install $(@F)
+# $(LOCAL_BIN)/pipx $(LOCAL_BIN)/pipenv: | $(LOCAL_BIN)/pip
+# 	python -m pip install $(@F)
+
+# $(PIPX): | $(LOCAL_BIN)/pipx
+# 	pipx install $(@F)
+
+/usr/sbin/pip: yay
+	yay -S python-pip
+
+/usr/sbin/pipx: yay
+	yay -S python-pipx
+
+/usr/sbin/pipenv: yay
+	yay -S python-pipenv
 
 $(LOCAL_BIN)/node: | $(CARGO_BIN)/fnm $(LOCAL_BIN)
 	fnm install --lts
@@ -157,9 +191,9 @@ $(LOCAL_BIN)/win32yank.exe: | /usr/sbin/unzip $(LOCAL_BIN)
 	chmod +x /tmp/win32yank.exe
 	mv /tmp/win32yank.exe $(LOCAL_BIN)/
 
-$(LOCAL_BIN)/neuron: | $(LOCAL_BIN)/pip
-	python download_latest_github_release.py srid/neuron neuron
-	chmod u+x $@
+# $(LOCAL_BIN)/neuron: | $(LOCAL_BIN)/pip
+# 	python download_latest_github_release.py srid/neuron neuron
+# 	chmod u+x $@
 
 submodules: .make/changes
 
